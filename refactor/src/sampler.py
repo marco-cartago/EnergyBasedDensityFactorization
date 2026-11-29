@@ -9,7 +9,8 @@ import torch.nn as nn
 
 
 class ReplaySampler:
-    """PCD-style sampler with persistent chains living on ``device``.
+    """
+    PCD-style sampler with persistent chains living on ``device``.
 
     Refactor notes
     --------------
@@ -102,8 +103,8 @@ class ReplaySampler:
         x: torch.Tensor,
         step_size: float | torch.Tensor = 0.002,
         noise_std: float = 0.063,
-        grad_clip: float | None = None,
-        normalize_grad: bool = False,
+        grad_clip: float | None = 0.03,
+        normalize_grad: bool = True,
     ) -> torch.Tensor:
         x = (x + noise_std * torch.randn_like(x)).clamp_(-1.0, 1.0)
         x = x.detach().requires_grad_(True)
