@@ -47,7 +47,7 @@ def parse_args():
                    help="cap the number of images (useful for smoke tests)")
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--epochs", type=int, default=30)
-    p.add_argument("--lr", type=float, default=1e-3)
+    p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--n-head", type=int, default=3)
     p.add_argument("--tc-reg", type=float, default=1e-2)
     p.add_argument("--tc-updates", type=int, default=5,
@@ -56,14 +56,14 @@ def parse_args():
     p.add_argument("--sample-steps", type=int, default=20,
                    help="Langevin steps per batch; 100 is much slower")
     p.add_argument("--sample-step-size", type=float, default=0.01)
-    p.add_argument("--noise-std", type=float, default=0.05)
+    p.add_argument("--noise-std", type=float, default=0.005)
     p.add_argument("--normalize-grad", action=argparse.BooleanOptionalAction,
                    default=True,
                    help="normalize the energy gradient so the drift scale is "
                         "independent of conv-head magnitude (needed for images)")
-    p.add_argument("--buffer-size", type=int, default=256)
-    p.add_argument("--gen-samples", type=int, default=16)
-    p.add_argument("--gen-steps", type=int, default=100)
+    p.add_argument("--buffer-size", type=int, default=64)
+    p.add_argument("--gen-samples", type=int, default=50)
+    p.add_argument("--gen-steps", type=int, default=50)
     p.add_argument("--no-tc", action="store_true")
     p.add_argument("--plot-batch", action="store_true",
                    help="also plot per-batch loss curves (as in ablation_gaussians)")
