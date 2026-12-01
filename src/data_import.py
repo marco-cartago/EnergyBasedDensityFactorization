@@ -175,7 +175,6 @@ def load_olivetti(batch_size: int = 64, shuffle: bool = True):
 
     return train_loader, test_loader
 
-
 def load_lfw(
     batch_size=64,
     shuffle=True,
@@ -184,16 +183,21 @@ def load_lfw(
     test_size=0.2,
     random_state=42,
     sharpen=False,
+    data_home="./data",
+    max_samples=None,
+    normalize=True,
 ):
     """
-    Load LFW dataset with optional class subset filtering.
-    Args:
-        batch_size (int): Batch size for data loaders.
-        shuffle (bool): Whether to shuffle the training data.
-        class_subset (list or None): Optional list of person names to keep.
-        sharpen (bool): Whether to apply a mild sharpening filter after resizing.
+    Load LFW faces with optional class subset filtering.
+
+    Images are mapped to [-1, 1] by default (``normalize=True``) to match the
+    sampler's clamp range.  ``max_samples`` is useful for quick smoke runs.
     """
-    lfw = fetch_lfw_people(color=False, resize=0.5, min_faces_per_person=20)
+    lfw = fetch_lfw_people(
+        color=False,
+        resize=0.5,
+        data_home=data_home,
+    )
     X = lfw.images
     y = lfw.target
     names = np.array(lfw.target_names)
@@ -210,7 +214,12 @@ def load_lfw(
     else:
         class_names = names
 
-    X = X.astype(np.float32) / 255.0
+    # scikit-learn already returns LFW pixels in [0, 1] (float32).  Dividing
+    # again by 255 maps almost every pixel to ~0, so after ``* 2 - 1`` the
+    # images are essentially constant -1 and look completely black.
+    X = lfw.images.astype(np.float32)
+    if X.max() > 1.0:  # be robust to caches/loaders that return [0, 255]
+        X = X / 255.0
     X = torch.tensor(X).unsqueeze(1)
     X = F.interpolate(X, size=(image_size, image_size), mode="bilinear")
 
@@ -223,8 +232,16 @@ def load_lfw(
     X = torch.clamp(X, 0.0, 1.0)
     y = torch.tensor(y, dtype=torch.long)
 
+    if max_samples is not None:
+        X, y = X[:max_samples], y[:max_samples]
+
+    if normalize:
+        X = X * 2.0 - 1.0
+
+    counts = torch.bincount(y) if len(y) else torch.tensor([])
+    stratify = y if len(counts) > 1 and int(counts.min()) >= 2 else None
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=test_size, random_state=random_state, stratify=y
+        X, y, test_size=test_size, random_state=random_state, stratify=stratify
     )
 
     train_ds = TensorDataset(X_train, y_train)
@@ -234,7 +251,6 @@ def load_lfw(
     test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False)
 
     return train_loader, test_loader, class_names
-
 
 def circle_g_peaks(
     n_peaks, points_per_gauss, var, batch_size, test_size=0.2, seed=0, shuffle=True
