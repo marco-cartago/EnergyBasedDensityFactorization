@@ -1,0 +1,14 @@
+data:
+  random_state: 42
+  batchsize: 64
+  shuffle: True
+  image_size: 64
+  test_size: 0.2
+  sharpen: False
+  max_samples: 2000
+
+sampling:
+
+model:
+  n_heads: 3
+  
