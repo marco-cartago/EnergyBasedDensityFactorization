@@ -28,10 +28,7 @@ def train_full_model(
     tc_regulariz=1e-3,
     tc_lr=1e-4,
     tc_hidden_dim=8,
-    tc_buffer_size=128,
-    tc_batch_size=64,
     tc_n_steps=None,
-    tc_abs_tol=1e-6,
     device: torch.device = torch.device("cpu"),
     verbose=False,
 ):
@@ -90,9 +87,8 @@ def train_full_model(
             sample_noise_std=noise_std,
             energy_reg=energy_reg,
             tc_regularizations=tc_regulariz,
+            head_reg=total_correlation_estimator,
             tc_n_steps=tc_n_steps,
-            tc_abs_tol=tc_abs_tol,
-            tc_estimator=total_correlation_estimator,
             device=device,
         )
         if scheduler is not None:
