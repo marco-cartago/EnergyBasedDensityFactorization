@@ -1,15 +1,3 @@
-"""
-Total-correlation estimator for the factorized EBM heads.
-
-Refactor notes
---------------
-The old estimator computed ``mean(t) - log(mean(exp(t)))`` using the *same*
-samples in both terms.  That is a Jensen gap (always <= 0), not an entropy, so
-the "TC" penalty was either zero or had the wrong sign.  Here we use the
-Donsker-Varadhan bound with genuine negatives obtained by independently
-permuting each column of the batch (product of marginals).  The implementation
-is self-contained: it does not depend on ``src/MINE.py``.
-"""
 
 from contextlib import contextmanager
 
