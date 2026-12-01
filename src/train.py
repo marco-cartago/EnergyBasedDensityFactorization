@@ -47,9 +47,8 @@ def train_one_epoch(
     energy_reg: float,
     tc_regularizations,
 
-    head_reg,
-    tc_n_steps: int | None,
-    tc_abs_tol: float | None,
+    head_reg: Regularizer,
+    tc_n_steps: int = 5,
     clip_gradient: bool = False,
     train_noise: float | None = None,
     verbose: bool = False,
@@ -98,7 +97,7 @@ def train_one_epoch(
         )
 
         corr = tc_regularizations * total_correlation_TC(
-            head_outputs=samples, tc_estimator=tc_estimator
+            head_outputs=samples, tc_estimator=head_reg
         )
         loss += corr
 
@@ -123,9 +122,8 @@ def train_one_epoch(
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
         optimizer.step()
 
-        tc_estimator.update_buffer(samples)
-
-    tc_estimator.train_steps(tc_n_steps, tc_abs_tol)
+    for _ in range(tc_n_steps):
+        head_reg.train_step(samples)
 
     n = len(train_loader)
 

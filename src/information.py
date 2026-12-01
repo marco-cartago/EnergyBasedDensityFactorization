@@ -55,7 +55,7 @@ class Regularizer:
 
 class TCEstimator(Regularizer):
 
-    def __init__(self, d, hidden_dim=64, lr=1e-3, device="cpu"):
+    def __init__(self, d, hidden_dim=64, lr=1e-3, device=torch.device("cpu")):
         self.d, self.device = d, device
         self.Net = nn.Sequential(
             nn.Linear(d, hidden_dim), nn.ReLU(),
