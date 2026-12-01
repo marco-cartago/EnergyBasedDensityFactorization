@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
+import os
 
 from src.gradient_inspect import synthetize_image
 from src.sampler import ReplaySampler
@@ -30,6 +31,7 @@ def show_single_sample(x: torch.Tensor, title: str = None, cmap: str = "Grays", 
     plt.axis("off")
 
     if save_path is not None:
+        save_path = os.path.join(save_path, f"{title}.png")
         plt.savefig(save_path, bbox_inches="tight", pad_inches=0)
 
 
@@ -75,32 +77,39 @@ def compare_real_fake(real: torch.Tensor, fake: torch.Tensor, title: str = None,
     plt.tight_layout()
 
     if save_path is not None:
+        save_path=os.path.join(save_path, f"{title}.png")
         plt.savefig(save_path, bbox_inches="tight", pad_inches=0)
 
 
-def show_grid(batch: torch.Tensor, n=8, cmap="Grays", save_path: str = None):
+def show_grid(batch: torch.Tensor, n=8, cmap="gray", title: str = None, save_path: str = None):
     """
     Show a grid of n images from a batch
     Args:
-        batch: a batch of images [B,C,H,W]
+        batch: a batch of images [B,C,H,W] or [C,H,W]
         n: number of images to show
         cmap: the colormap to use
         save_path: the path to save the plot to
     """
     batch = batch[:n].detach().cpu()
-    batch = (batch + 1) / 2  # for [-1, 1] range
 
+    
     fig, axes = plt.subplots(1, n, figsize=(2 * n, 2))
-
+    if title is not None:
+                fig.suptitle(title, fontsize=12)
     for i in range(n):
-        img = batch[i].permute(1, 2, 0).clamp(-1, 1)
+        img = batch[i].permute(1, 2, 0)
         axes[i].imshow(img, cmap=cmap)
         axes[i].axis("off")
     plt.tight_layout()
 
+
     if save_path is not None:
+        save_path=os.path.join(save_path, f"{title}.png")
         plt.savefig(save_path, bbox_inches="tight", pad_inches=0)
 
+
+
+# DEPRECATED BELOW
 
 def visualize_heads(
     model: nn.Module, steps=1000, step_size=3.0, noise_std=0.05, k=4, cmap="Grays", save_path: str = None
