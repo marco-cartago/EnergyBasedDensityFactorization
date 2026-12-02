@@ -6,6 +6,7 @@
 /.ebm_venv/
 /models/
 /data/
+/TEST_/
 
 *.pyc
 *.pth

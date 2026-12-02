@@ -134,6 +134,7 @@ class EBM(FactorizedEBM):
         return torch.cat([head(x) for head in self.heads], dim=1)
 
 
+
 class EnHead2(nn.Module):
 
     def __init__(self, hid_dim=4, depth=1):
@@ -160,21 +161,3 @@ class EBM2(FactorizedEBM):
 
         return torch.cat([head(x) for head in self.heads], dim=1)
 
-
-class EBM2_Dense(FactorizedEBM):
-
-    def __init__(self, n_head, hid_dim, depth, input_shape=(1, 2)):
-        super().__init__()
-        self.n_heads = n_head
-        self.input_shape = tuple(input_shape)
-        self.trunk = make_mlp(
-            input_dim=2, output_dim=n_head, width=hid_dim, depth=depth
-        )
-
-    def _head_outputs(self, x: torch.Tensor, head_idx=None):
-        head_outputs = self.trunk(x).reshape(x.shape[0], -1)
-
-        if head_idx is not None:
-            return head_outputs[:, head_idx : head_idx + 1]
-
-        return head_outputs

@@ -83,7 +83,7 @@ class ReplaySampler:
         `step_size` may be a float or a tensor broadcastable to x
         (e.g. per-chain step sizes of shape [B, 1, 1, 1]).
         """
-        x = (x + noise_std * torch.randn_like(x)).clamp_(-1.0, 1.0)
+        noise = noise_std * torch.randn_like(x)
         x.requires_grad_(True)
 
         with torch.enable_grad():
@@ -98,8 +98,10 @@ class ReplaySampler:
             # (model in eval mode, no batch statistics).
             (grad,) = torch.autograd.grad(energy.float().sum(), x)
 
+        
         grad = grad.clamp_(-grad_clip, grad_clip)
-        return (x.detach() - step_size * grad).clamp_(-1.0, 1.0)
+        return (x.detach() - step_size * grad + noise).clamp_(-1.0, 1.0)
+
 
     def run_langevin(
         self,
