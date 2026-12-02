@@ -86,8 +86,7 @@ def train_one_epoch(
 
         e_fake, h_fake = model(x_neg)
         e_real, h_real = model(x_real)
-
-        samples = torch.cat((h_real, h_fake))
+        samples = torch.cat((h_real.detach(), h_fake.detach()))
 
         loss, cd, reg = cd_loss(
             e_fake=e_fake,
@@ -122,8 +121,12 @@ def train_one_epoch(
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
         optimizer.step()
 
-    for _ in range(tc_n_steps):
-        head_reg.train_step(samples)
+        e_fake, h_fake = model(x_neg)
+        e_real, h_real = model(x_real)
+        samples = torch.cat((h_real.detach(), h_fake.detach()))
+
+        for _ in range(tc_n_steps):
+            head_reg.train_step(samples)
 
     n = len(train_loader)
 

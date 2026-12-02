@@ -28,7 +28,7 @@ def train_full_model(
     tc_regulariz=1e-3,
     tc_lr=1e-4,
     tc_hidden_dim=8,
-    tc_n_steps=None,
+    tc_n_steps=5,
     device: torch.device = torch.device("cpu"),
     verbose=False,
 ):
