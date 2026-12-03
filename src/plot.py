@@ -332,3 +332,167 @@ def plot_traininfo(
     if show:
         plt.show()
     return fig, fig_batch
+
+
+
+def compare_dist_train_test(
+    trainloader,
+    model,
+    testloader,
+    title="Comparison distribution",
+    save_path=None,
+    device=None,
+    num_batches=None,
+    noise_mean=0.0,
+    noise_std=0.5,
+    bins=100,
+):
+    """
+    Compare the total energy distributions produced by an EBM on:
+
+        - Training images
+        - Test images
+        - Gaussian noise
+
+    Images are assumed to be normalized in [-1, 1].
+
+    Args:
+        trainloader: DataLoader containing training images.
+        model: EBM returning (total_energy, heads_energy).
+        testloader: DataLoader containing test images.
+        title: Plot title.
+        save_path: Directory where the plot will be saved.
+        device: Model device. If None, inferred from model parameters.
+        num_batches: Maximum number of batches to evaluate.
+                     If None, evaluates the entire loaders.
+        noise_mean: Mean of the Gaussian noise.
+        noise_std: Standard deviation of the Gaussian noise.
+        bins: Number of histogram bins.
+
+    Returns:
+        Dictionary containing the energy distributions.
+    """
+
+    # Infer device
+    if device is None:
+        device = next(model.parameters()).device
+
+    model.eval()
+
+    train_energies = []
+    test_energies = []
+    noise_energies = []
+
+    def extract_images(batch):
+        # Supports both Tensor batches and (images, labels) batches
+        if isinstance(batch, (list, tuple)):
+            return batch[0]
+        return batch
+
+    def compute_energies(loader, energy_list):
+
+        with torch.no_grad():
+
+            for i, batch in enumerate(loader):
+
+                if num_batches is not None and i >= num_batches:
+                    break
+
+                x = extract_images(batch).to(device)
+
+                # Energy of real images
+                total_energy, heads_energy = model(x)
+
+                energy_list.append(
+                    total_energy.detach().reshape(-1).cpu()
+                )
+
+                # Generate Gaussian noise with the same shape
+                # as the real images
+                noise = (
+                    torch.randn_like(x) * noise_std + noise_mean
+                )
+
+                # Keep noise in the same range as real images
+                noise = noise.clamp(-1, 1)
+
+                # Energy of Gaussian noise
+                noise_total_energy, noise_heads_energy = model(noise)
+
+                noise_energies.append(
+                    noise_total_energy.detach().reshape(-1).cpu()
+                )
+
+        return torch.cat(energy_list).numpy()
+
+    # Compute energy distributions
+    train_energy = compute_energies(
+        trainloader,
+        train_energies
+    )
+
+    test_energy = compute_energies(
+        testloader,
+        test_energies
+    )
+
+    noise_energy = torch.cat(noise_energies).numpy()
+
+    # Plot distributions
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    ax.hist(
+        train_energy,
+        bins=bins,
+        density=True,
+        alpha=0.5,
+        label="Train",
+        color="royalblue",
+    )
+
+    ax.hist(
+        test_energy,
+        bins=bins,
+        density=True,
+        alpha=0.5,
+        label="Test",
+        color="darkorange",
+    )
+
+    ax.hist(
+        noise_energy,
+        bins=bins,
+        density=True,
+        alpha=0.5,
+        label="Gaussian Noise",
+        color="seagreen",
+    )
+
+    ax.set_xlabel("Total Energy")
+    ax.set_ylabel("Density")
+    ax.set_title(title)
+
+    ax.legend()
+    ax.grid(alpha=0.3)
+
+    plt.tight_layout()
+
+    # Save figure
+    if save_path is not None:
+        os.makedirs(save_path, exist_ok=True)
+
+        plt.savefig(
+            os.path.join(save_path, f"{title}.png"),
+            bbox_inches="tight",
+            dpi=300,
+        )
+
+    plt.show()
+    plt.close(fig)
+
+    return {
+        "train": train_energy,
+        "test": test_energy,
+        "noise": noise_energy,
+    }
+

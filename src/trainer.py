@@ -75,7 +75,7 @@ def train_full_model(
 
     traininfos = []
 
-    for epoch in tqdm.tqdm(range(n_epochs + 1)):
+    for epoch in tqdm.tqdm(range(1, n_epochs+1)):
         epoch_loss, traininfo = train_one_epoch(
             model,
             sampler,
@@ -96,13 +96,13 @@ def train_full_model(
             scheduler.step()
 
         if verbose:
-            print(f"Epoch {epoch+1}, Loss: {epoch_loss:.4f}")
+            print(f"Epoch {epoch}, Loss: {epoch_loss:.4f}")
 
         traininfos.append(traininfo)
 
         if epoch == n_epochs:
             model_file = (
-                f"./models/{model_folder}/"
+                f"{model_folder}/"
                 + f"{model.__class__.__name__}_{epoch}_epochs_{data_shape}"
                 + f"_shape_{model.n_heads}_heads_{time_ns()}"
             )
