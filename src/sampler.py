@@ -2,7 +2,7 @@ from contextlib import contextmanager
 
 import torch
 import torch.nn as nn
-
+import math
 
 class ReplaySampler:
 
@@ -93,12 +93,12 @@ class ReplaySampler:
                 enabled=self.amp_dtype is not None,
             ):
                 energy = self.model(x)[0]
-                
+
             # Per-sample grads: valid because samples do not interact
             # (model in eval mode, no batch statistics).
             (grad,) = torch.autograd.grad(energy.float().sum(), x)
 
-        
+
         grad = grad.clamp_(-grad_clip, grad_clip)
         return (x.detach() - step_size * grad + noise).clamp_(-1.0, 1.0)
 

@@ -41,13 +41,14 @@ def train_one_epoch(
     train_loader: DataLoader,
 
     optimizer,
-    sample_steps: int,
-    sample_step_size: float,
-    sample_noise_std: float,
+    sampler_steps: int,
+    sampler_step_size: float,
+    sampler_noise_std: float,
+    sampler_grad_clip: float,
     energy_reg: float,
     tc_regularizations,
 
-    head_reg: Regularizer,
+    head_reg: Regularizer | None,
     tc_n_steps: int = 5,
     clip_gradient: bool = False,
     train_noise: float | None = None,
@@ -79,14 +80,15 @@ def train_one_epoch(
 
         x_neg = sampler.sample(
             batch_size=x_real.size(0),
-            steps=sample_steps,
-            step_size=sample_step_size,
-            noise_std=sample_noise_std,
+            steps=sampler_steps,
+            step_size=sampler_step_size,
+            noise_std=sampler_noise_std,
+            grad_clip=sampler_grad_clip,
         )
 
         e_fake, h_fake = model(x_neg)
         e_real, h_real = model(x_real)
-        samples = torch.cat((h_real.detach(), h_fake.detach()))
+        samples = torch.cat((h_real, h_fake))
 
         loss, cd, reg = cd_loss(
             e_fake=e_fake,
@@ -95,10 +97,13 @@ def train_one_epoch(
             return_components=True,
         )
 
-        corr = tc_regularizations * total_correlation_TC(
-            head_outputs=samples, tc_estimator=head_reg
-        )
-        loss += corr
+        corr = torch.tensor(0)
+
+        if head_reg is not None:
+            corr = tc_regularizations * total_correlation_TC(
+                head_outputs=samples, tc_estimator=head_reg
+            )
+            loss += corr
 
         running_loss += loss.item()
         running_cd += cd.item()
@@ -121,12 +126,13 @@ def train_one_epoch(
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
         optimizer.step()
 
-        e_fake, h_fake = model(x_neg)
-        e_real, h_real = model(x_real)
-        samples = torch.cat((h_real.detach(), h_fake.detach()))
+        if head_reg is not None:
+            e_fake, h_fake = model(x_neg)
+            e_real, h_real = model(x_real)
+            samples = torch.cat((h_real.detach(), h_fake.detach()))
 
-        for _ in range(tc_n_steps):
-            head_reg.train_step(samples)
+            for _ in range(tc_n_steps):
+                head_reg.train_step(samples)
 
     n = len(train_loader)
 
