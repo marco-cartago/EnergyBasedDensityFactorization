@@ -16,6 +16,7 @@ from src.data_import import load_lfw, load_fashion_mnist
 from src.plot import show_grid, plot_traininfo, compare_real_fake, compare_dist_train_test
 from src.sampler import ReplaySampler
 from src.trainer import train_full_model
+from src.gradient_inspect import synthetize_image_from_head
 
 # PIGLIA IL DEVICE
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -64,8 +65,8 @@ train_loader, test_loader, classes = load_lfw(batch_size= cfg["data"]["batchsize
 # train_loader, test_loader = load_fashion_mnist(batch_size=cfg["data"]["batchsize"],
 #                                                shuffle= cfg["data"]["shuffle"], class_subset= [3])
 
-ic(next(iter(train_loader)))
-img_shape = (1, 28, 28)
+
+img_shape = (1, 64, 64)
 show_grid(batch= next(iter(train_loader))[0], n = 10, title= "Data examples", save_path=plot_path)
 
 print(f"[INFO] Data loaded. Train samples: {len(train_loader.dataset)}, Test samples: {len(test_loader.dataset)}")
@@ -169,8 +170,8 @@ test_models, head_outputs = model(next(iter(train_loader))[0])
 
 sampler = ReplaySampler(model=model,
                         img_shape=img_shape,
-                        buffer_size=cfg["sampling"]["buffer_size"],
-                        noise_fraction=cfg["sampling"]["noise_fraction"],
+                        buffer_size=cfg["generation"]["buffer_size"],
+                        noise_fraction=cfg["generation"]["noise_fraction"],
                         device=device)
 
 # TRAINING LOOP
@@ -195,6 +196,7 @@ tinfo = train_full_model(model = model,
                             tc_hidden_dim = cfg["training"]["tc_hidden_dim"],
                             device = device,
                             verbose = cfg["training"]["verbose"],
+                            progress = cfg["training"]["progress"]
                             )
 print("FINISHED TRAINING")
 # RISULTATI TRAINIG + SAVE MODEL
@@ -208,7 +210,7 @@ print("EVALUATING MODEL")
 samples = sampler.generate(n_samples= cfg["generation"]["n_samples"], 
                            steps=cfg["generation"]["n_steps"]
                            )
-show_grid(batch= samples, n = 10, title= "Data examples", save_path=plot_path)
+show_grid(batch= samples, n = 10, title= "Sampled examples", save_path=plot_path)
 
 # VERIFICA ENERGIE TRAIN VS TEST
 # GENERA SAMPLES TOT
@@ -227,199 +229,16 @@ energies = compare_dist_train_test(
 
 
 # GENERA DALLE SINGOLE HEADS
+for i in range(cfg["model"]["n_heads"]):
+    head_i = model.heads[i]
+    samples_i, energies = synthetize_image_from_head(head_i, 
+                                           n_images=cfg["generation"]["n_samples"], 
+                                           steps=cfg["generation"]["n_steps"],
+                                           step_size=cfg["generation"]["step_size"],
+                                           noise_std=cfg["generation"]["noise_std"],
+                                           device=device,
+                                           img_shape=img_shape)
+    
+    show_grid(batch = samples_i, n = 8, title= f"Head_{i}_examples", save_path=plot_path)
 
-
-def sample_from_head(
-    model,
-    head_idx,
-    n_samples=8,
-    img_shape=None,
-    device=None,
-    steps=60,
-    step_size=10.0,
-    noise_std=0.005,
-    grad_clip=0.03,
-):
-    """
-    Generate samples using Langevin dynamics on a single EnergyHead.
-
-    Args:
-        model: EnergyModel containing multiple heads.
-        head_idx: Index of the head to sample from.
-        n_samples: Number of samples to generate.
-        img_shape: Image shape (C, H, W). If None, inferred from model.
-        device: Sampling device.
-        steps: Number of Langevin steps.
-        step_size: Langevin step size.
-        noise_std: Standard deviation of Langevin noise.
-        grad_clip: Gradient clipping value.
-
-    Returns:
-        Tensor [n_samples, C, H, W] containing generated samples.
-    """
-
-    if device is None:
-        device = next(model.parameters()).device
-
-    if img_shape is None:
-        img_shape = model.heads[head_idx].input_shape
-
-    head = model.heads[head_idx]
-
-    was_training = model.training
-    flags = [p.requires_grad for p in head.parameters()]
-
-    model.eval()
-
-    for p in head.parameters():
-        p.requires_grad_(False)
-
-    # Initialize samples from uniform noise [-1, 1]
-    x = torch.rand(n_samples, *img_shape, device=device) * 2 - 1
-
-    try:
-        for _ in range(steps):
-
-            noise = noise_std * torch.randn_like(x)
-
-            x.requires_grad_(True)
-
-            with torch.enable_grad():
-
-                energy = head(x)
-
-                grad = torch.autograd.grad(
-                    energy.float().sum(),
-                    x
-                )[0]
-
-            grad = grad.clamp(-grad_clip, grad_clip)
-
-            x = (
-                x.detach()
-                - step_size * grad
-                + noise
-            ).clamp(-1.0, 1.0)
-
-    finally:
-        for p, flag in zip(head.parameters(), flags):
-            p.requires_grad_(flag)
-
-        model.train(was_training)
-
-    return x.detach()
-
-def sample_and_plot_heads(
-    model,
-    n_samples=8,
-    steps=60,
-    step_size=10.0,
-    noise_std=0.005,
-    grad_clip=0.03,
-    device=None,
-    title="Samples from individual heads",
-    save_path=None,
-):
-    """
-    Generate and visualize samples from each individual EnergyHead.
-
-    Each row corresponds to one head.
-    Each column corresponds to one generated sample.
-
-    Returns:
-        Dictionary containing samples from each head.
-    """
-
-    n_heads = model.n_heads
-
-    if device is None:
-        device = next(model.parameters()).device
-
-    img_shape = model.heads[0].input_shape
-
-    samples_per_head = {}
-
-    fig, axes = plt.subplots(
-        n_heads,
-        n_samples,
-        figsize=(2 * n_samples, 2 * n_heads),
-        squeeze=False,
-    )
-
-    for head_idx in range(n_heads):
-
-        # Generate samples using only the selected head
-        samples = sample_from_head(
-            model=model,
-            head_idx=head_idx,
-            n_samples=n_samples,
-            img_shape=img_shape,
-            device=device,
-            steps=steps,
-            step_size=step_size,
-            noise_std=noise_std,
-            grad_clip=grad_clip,
-        )
-
-        samples_per_head[head_idx] = samples.cpu()
-
-        # Plot generated samples
-        for j in range(n_samples):
-
-            img = samples[j].detach().cpu()
-
-            # CHW -> HWC
-            if img.shape[0] == 1:
-                img = img.squeeze(0)
-            else:
-                img = img.permute(1, 2, 0)
-
-            axes[head_idx, j].imshow(
-                img,
-                cmap="gray" if len(img_shape) == 1 or img_shape[0] == 1 else None,
-                vmin=-1,
-                vmax=1,
-            )
-
-            axes[head_idx, j].axis("off")
-
-            if head_idx == 0:
-                axes[head_idx, j].set_title(f"Sample {j+1}")
-
-        # Label each row with its corresponding head
-        axes[head_idx, 0].set_ylabel(
-            f"Head {head_idx}",
-            fontsize=12,
-            rotation=90,
-            labelpad=15,
-        )
-
-    fig.suptitle(title, fontsize=14)
-
-    plt.tight_layout()
-
-    if save_path is not None:
-        os.makedirs(save_path, exist_ok=True)
-
-        plt.savefig(
-            os.path.join(save_path, f"{title}.png"),
-            bbox_inches="tight",
-            dpi=300,
-        )
-
-    plt.show()
-    plt.close(fig)
-
-    return samples_per_head
-
-samples = sample_and_plot_heads(
-    model=model,
-    n_samples=8,
-    steps=60,
-    step_size=10.0,
-    noise_std=0.005,
-    grad_clip=0.03,
-    title="Individual Heads Sampling",
-    save_path=plot_path,
-)
-
+print(" By the grace of البوسنة والهرسك, it finished.")

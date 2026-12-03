@@ -37,7 +37,7 @@ def show_single_sample(x: torch.Tensor, title: str = None, cmap: str = "Grays", 
 
 
 
-def compare_real_fake(real: torch.Tensor, fake: torch.Tensor, title: str = None, cmap="Grays", save_path: str = None):
+def compare_real_fake(real: torch.Tensor, fake: torch.Tensor, title: str = None, cmap="gray", save_path: str = None):
     """
     Show a side-by-side comparison of real and fake images.
     Args:
@@ -226,7 +226,6 @@ def visualize_head_gradients(
 
     plt.suptitle("Gradient heatmap for every head", fontsize=12)
     plt.tight_layout()
-    plt.show()
 
 
 def plot_traininfo(
@@ -486,9 +485,6 @@ def compare_dist_train_test(
             bbox_inches="tight",
             dpi=300,
         )
-
-    plt.show()
-    plt.close(fig)
 
     return {
         "train": train_energy,

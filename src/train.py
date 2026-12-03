@@ -53,6 +53,7 @@ def train_one_epoch(
     clip_gradient: bool = False,
     train_noise: float | None = None,
     verbose: bool = False,
+    progress: bool = False,
 
     device: torch.device = torch.device("cpu"),
 ):
@@ -71,7 +72,9 @@ def train_one_epoch(
     l_running_e_real = []
     l_running_e_fake = []
 
-    for x_real, _ in tqdm.tqdm(train_loader):
+    loopwrapper = (lambda x: x) if not progress else (lambda x: tqdm.tqdm(x))
+
+    for x_real, _ in loopwrapper(train_loader):
         x_real = x_real.to(device)
 
         if train_noise is not None:

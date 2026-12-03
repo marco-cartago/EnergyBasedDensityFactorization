@@ -16,31 +16,23 @@ data:
 # MODEL CONFIGURATION
 # ==========================================
 model:
-  n_heads: 3
-
-
-# ==========================================
-# SAMPLING CONFIGURATION
-# ==========================================
-sampling:
-  buffer_size: 8192
-  noise_fraction: 0.05
+  n_heads: 4
 
 
 # ==========================================
 # TRAINING CONFIGURATION
 # ==========================================
 training:
-  n_epochs: 1
+  n_epochs: 50
 
   # EBM optimizer
   ebm_lr: 0.0001
 
   # Langevin sampler
-  samp_steps: 1
+  samp_steps: 20
   step_size: 10.0
-  buffer_size: 8192
-  grad_clip: 0.03
+  buffer_size: 128
+  grad_clip: 0.05
   noise_fraction: 0.05
   noise_std: 0.005
 
@@ -54,6 +46,8 @@ training:
   tc_hidden_dim: 128
 
   verbose: true
+  progress: false
+
 
 
 # ==========================================
@@ -61,13 +55,11 @@ training:
 # ==========================================
 generation:
   # General generation
-  n_samples: 64
-  n_steps: 60
+  buffer_size: 128
+  noise_fraction: 0.05
+  n_samples: 50
 
-  # Individual heads generation
-  heads:
-    n_samples: 8
-    n_steps: 60
-    step_size: 10.0
-    noise_std: 0.005
-    grad_clip: 0.03
+  n_steps: 400
+  step_size: 10.0
+  noise_std: 0.005
+  grad_clip: 0.03

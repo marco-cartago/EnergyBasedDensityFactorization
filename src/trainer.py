@@ -37,6 +37,7 @@ def train_full_model(
 
     device: torch.device = torch.device("cpu"),
     verbose=False,
+    progress = False
 ):
 
     model.to(device)
@@ -75,7 +76,10 @@ def train_full_model(
 
     traininfos = []
 
-    for epoch in tqdm.tqdm(range(1, n_epochs+1)):
+
+    loopwrapper = (lambda x: x) if not progress else (lambda x: tqdm.tqdm(x))
+
+    for epoch in loopwrapper(range(1, n_epochs+1)):
         epoch_loss, traininfo = train_one_epoch(
             model,
             sampler,
@@ -90,6 +94,7 @@ def train_full_model(
             head_reg=total_correlation_estimator,
             tc_n_steps=tc_n_steps,
             device=device,
+            progress=progress
         )
 
         if scheduler is not None:
