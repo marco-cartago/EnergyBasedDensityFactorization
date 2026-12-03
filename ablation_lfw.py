@@ -74,36 +74,33 @@ print(f"[INFO] image size: {cfg['data']['image_size']}, batch size: {cfg['data']
 import torch
 import torch.nn as nn
 
-
 class EnergyHead(nn.Module):
     """
-    Lightweight CNN energy head.
+    CNN energy head with global receptive field.
+    64x64 -> 32 -> 16 -> 8 -> 4, then a position-aware linear readout.
     """
-    def __init__(self, image_shape: tuple):
+    def __init__(self, image_shape: tuple, width: int = 32):
         super().__init__()
-
         c, h, w = image_shape
+        assert h % 16 == 0 and w % 16 == 0, "H and W must be divisible by 16"
+
+        def down(c_in, c_out):
+            return nn.Sequential(
+                nn.Conv2d(c_in, c_out, kernel_size=4, stride=2, padding=1),
+                nn.SiLU(),
+            )
 
         self.features = nn.Sequential(
-            nn.Conv2d(c, 16, kernel_size=3, padding=1),
-            nn.GELU(),
-            nn.AvgPool2d(2),
-
-            nn.Conv2d(16, 32, kernel_size=3, padding=1),
-            nn.GELU(),
-            nn.AvgPool2d(2),
-
-            nn.AdaptiveAvgPool2d(1),
+            down(c, width),
+            down(width, 2 * width),
+            down(2 * width, 2 * width),
+            down(2 * width, 2 * width),
         )
-
-        self.fc = nn.Linear(32, 1)
+        self.fc = nn.Linear(2 * width * (h // 16) * (w // 16), 1)
 
     def forward(self, x: torch.Tensor):
         x = self.features(x)
-        x = torch.flatten(x, 1)
-        return self.fc(x)
-
-
+        return self.fc(torch.flatten(x, 1))
 class FactorizedEBM(nn.Module):
     """
     Common interface for energy models composed of multiple heads.
