@@ -1,6 +1,6 @@
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
-import matplotlib.pyplot as plt
 from matplotlib.patches import Ellipse
 
 
@@ -14,6 +14,7 @@ def _sample_truncated(rng, mean, cov, n):
         pts = pts[((pts >= -1) & (pts <= 1)).all(axis=1)]
         out = np.concatenate([out, pts])
     return out[:n]
+
 
 def _random_covs(rng, n, std_range):
     """n random SPD 2x2 matrices: Sigma = R diag(s1^2, s2^2) R^T."""
@@ -120,10 +121,9 @@ def mog_circle_dataset(
     radius = 0.7
     center_x, center_y = 0.0, 0.0
 
-    centers = np.stack([
-        center_x + radius * np.cos(theta),
-        center_y + radius * np.sin(theta)
-    ], axis=1)
+    centers = np.stack(
+        [center_x + radius * np.cos(theta), center_y + radius * np.sin(theta)], axis=1
+    )
 
     centers = np.clip(centers, -1 + m, 1 - m)
 
@@ -230,53 +230,67 @@ def plot_model_density(
     shared_scale=True,
 ):
     X, Y, Z = _eval_on_grid(
-        model, res, mode, device,
+        model,
+        res,
+        mode,
+        device,
         include_full=include_full,
-        full_fn=full_fn
+        full_fn=full_fn,
     )
 
     n = len(Z)
 
     if axes is None:
-        fig, axes = plt.subplots(
-            1, n, figsize=(4 * n, 4), squeeze=False
-        )
+        fig, axes = plt.subplots(1, n, figsize=(4 * n, 4), squeeze=False)
         axes = axes.ravel()
+    else:
+        # Accept either a single Axes or an array/list of Axes.
+        axes = np.asarray(axes, dtype=object).ravel()
+        fig = axes[0].figure
+
+    if len(axes) < n:
+        raise ValueError(f"Expected at least {n} axes, but got {len(axes)}.")
 
     titles = [f"head {k}" for k in range(model.n_heads)]
-
     if include_full:
         titles.append("full model")
 
-    # Limiti cromatici condivisi
     if shared_scale:
-        vmin = min(np.min(z) for z in Z)
-        vmax = max(np.max(z) for z in Z)
-    else:
-        vmin = vmax = None
+        vmin = min(np.nanmin(z) for z in Z)
+        vmax = max(np.nanmax(z) for z in Z)
+        shared_levels = np.linspace(vmin, vmax, levels)
 
-    for ax, z, t in zip(axes, Z, titles):
+    contour_sets = []
 
-        if not shared_scale:
-            vmin_panel = np.min(z)
-            vmax_panel = np.max(z)
+    for ax, z, title in zip(axes, Z, titles):
+        if shared_scale:
+            panel_levels = shared_levels
         else:
-            vmin_panel = vmin
-            vmax_panel = vmax
+            panel_levels = np.linspace(
+                np.nanmin(z),
+                np.nanmax(z),
+                levels,
+            )
 
-        ax.contourf(
-            X, Y, z,
-            levels=np.linspace(vmin_panel, vmax_panel, levels),
-            cmap=cmap,
-        )
+        contour = ax.contourf(X, Y, z, levels=panel_levels, cmap=cmap)
+        contour_sets.append(contour)
 
         ax.set_xlim(-1, 1)
         ax.set_ylim(-1, 1)
         ax.set_aspect("equal")
-        ax.set_title(t)
+        ax.set_title(title)
+
+    # One colorbar for all panels, using their common color scale.
+    if shared_scale:
+        fig.colorbar(
+            contour_sets[0],
+            ax=axes[:n].tolist(),
+            label=mode,
+            shrink=0.9,
+        )
 
     if save_path is not None:
-        plt.savefig(save_path, bbox_inches="tight", dpi=300)
+        fig.savefig(save_path, bbox_inches="tight", dpi=300)
 
     return axes
 
@@ -320,7 +334,6 @@ def plot_gm_points(
     save_path=None,
     title=None,
     **density_kwargs,
-    
 ):
     """
     Plots points generated from a MOG on the 2d plane, colored by class.

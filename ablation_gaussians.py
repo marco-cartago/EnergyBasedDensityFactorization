@@ -1,19 +1,16 @@
 import os
-
-import torch
-from torch import nn
-import torch.utils.data as D
-
-from src.twoddensity import mog_circle_dataset, mog_dataset
-from src.model import EBM2_Dense, EBM2
-from src.twoddensity import *
-from src.trainer import train_full_model_TC, train_full_model_no_TC
-from src.sampler import ReplaySampler
-
 from datetime import datetime
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
+import torch
+import torch.utils.data as D
+from torch import nn
+
+from src.model import EBM2
+from src.sampler import ReplaySampler
+from src.trainer import train_full_model
+from src.twoddensity import *
 
 
 def plot_traininfo(
@@ -95,7 +92,7 @@ def plot_traininfo(
             smoothed = moving_average(values, smooth)
 
             ax.plot(
-                epochs[smooth - 1:],
+                epochs[smooth - 1 :],
                 smoothed,
                 color=color,
                 linewidth=2.2,
@@ -197,7 +194,7 @@ def plot_traininfo(
 
             if smooth > 1 and len(values) >= smooth:
                 ax.plot(
-                    epochs[smooth - 1:],
+                    epochs[smooth - 1 :],
                     moving_average(values, smooth),
                     linewidth=2,
                     label=f"MA{smooth}",
@@ -234,6 +231,7 @@ def plot_traininfo(
 
     return fig, fig_batch
 
+
 time_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
 # Parameters
@@ -244,29 +242,38 @@ os.makedirs(f"./ablations/gauss/{time_stamp}", exist_ok=True)
 plot_path = f"./ablations/gauss/{time_stamp}/plots"
 os.makedirs(plot_path, exist_ok=True)
 
-# The seed (duh)
+# The seed (duh-huh)
 SEED = 200
 
 # Data
 SZ_GAUS = (1, 2)
-N_SAMPLES = 1000
-N_CLASSES = 6
-STD_RANGE = (0.05, 0.1)
+N_SAMPLES = 800
+N_CLASSES = 4
+STD_RANGE = (0.02, 0.2)
+
 # Training
-BATCH_SIZE = 32
-N_EPOCH = 1_000
+BATCH_SIZE = 64
+N_EPOCH = 800
 TRAIN_PER = 0.8
-SHUFFLE = False
+SHUFFLE = True
+LR = 1e-4
+
+# Sampler
+SAMPLER_STEPS = 15
+SAMPLER_STEP_SIZE = 0.1
+SAMPLER_BUF_SIZE = 128
+SAMPLER_GRAD_CLIP = 0.01
+SAMPLER_NOISE_STD = 0.005
+SAMPLER_NOISE_FRAC = 0.05
 
 # Model
 N_HEAD = 3
 HID_DIM_SIZE = 32
 NETWORK_DEPTH = 2
-TC_REG_STR = 1e-2
-ENERGY_REGULARIZ = 1e-2
-SAMPLE_STEP_SIZE = 1
-LR = 1e-3
-SAMPLE_STEPS = 50
+
+# Regularization
+TC_REGULARIZ = 1.0
+ENERGY_REGULARIZ = 1e-1
 
 torch.manual_seed(SEED)
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -289,11 +296,11 @@ with open(f"./ablations/gauss/{time_stamp}/params.txt", "w") as f:
         + f"N_HEAD: {N_HEAD}\n"
         + f"HID_DIM_SIZE: {HID_DIM_SIZE}\n"
         + f"NETWORK_DEPTH: {NETWORK_DEPTH}\n"
-        + f"TC_REG_STR: {TC_REG_STR}\n"
+        + f"TC_REG_STR: {TC_REGULARIZ}\n"
         + f"ENERGY_REGULARIZ: {ENERGY_REGULARIZ}\n"
-        + f"SAMPLE_STEP_SIZE: {SAMPLE_STEP_SIZE}\n"
+        + f"SAMPLE_STEP_SIZE: {SAMPLER_STEP_SIZE}\n"
         + f"LR: {LR}\n"
-        + f"SAMPLE_STEPS: {SAMPLE_STEPS}\n"
+        + f"SAMPLE_STEPS: {SAMPLER_STEPS}\n"
         + f"DEVICE: {str(DEVICE).capitalize()}\n"
     )
 
@@ -310,9 +317,9 @@ sep = int(N_SAMPLES * TRAIN_PER)
 Xtrain, Xtest, ytrain, ytest = X[:sep], X[sep:], y[:sep], y[sep:]
 
 
-print(f"CREATING DATASET", end="")
+print("CREATING DATASET", end="")
 data_train, data_test = D.TensorDataset(Xtrain, ytrain), D.TensorDataset(Xtest, ytest)
-train_dataloader = D.DataLoader(data_train, batch_size=BATCH_SIZE, shuffle=True)
+train_dataloader = D.DataLoader(data_train, batch_size=BATCH_SIZE, shuffle=SHUFFLE)
 test_dataloader = D.DataLoader(data_test, batch_size=BATCH_SIZE)
 print(" [✓]")
 
@@ -341,27 +348,51 @@ print(" [✓]")
 
 print("TRAINING MODEL")
 
-tinfo = train_full_model_TC(
+tinfo = train_full_model(
     model=model_gauss,
-    tc_regulariz=TC_REG_STR,
-    sample_step_size=SAMPLE_STEP_SIZE,
-    ebm_learning_rate=LR,
-    energy_reg=ENERGY_REGULARIZ,
-    sample_steps=SAMPLE_STEPS,
     data_shape=SZ_GAUS,
     n_heads=N_HEAD,
     model_folder="gauss",
     train_loader=train_dataloader,
     n_epochs=N_EPOCH,
+    ebm_learning_rate=LR,
+
+    sampler_steps=SAMPLER_STEPS,
+    sampler_step_size=SAMPLER_STEP_SIZE,
+    sampler_buf_sz=SAMPLER_BUF_SIZE,
+    sampler_grad_clip=SAMPLER_GRAD_CLIP,
+    sampler_noise_std=SAMPLER_NOISE_STD,
+
+    noise_frac=SAMPLER_NOISE_FRAC,
+
+    energy_reg=ENERGY_REGULARIZ,
+    tc_regulariz=TC_REGULARIZ,
+
+    tc_lr=1e-3,
+    tc_hidden_dim=32,
+    tc_n_steps=10,
+
     device=DEVICE,
     verbose=False,
 )
 
-model_file = "./ablations/gauss/" + f"{time_stamp}/" + f"_shape_{model_gauss.n_heads}_heads_{time_stamp}.pth"
+model_file = (
+    "./ablations/gauss/"
+    + f"{time_stamp}/"
+    + f"_shape_{model_gauss.n_heads}_heads_{time_stamp}.pth"
+)
 with open(model_file, "wb") as f:
     torch.save(model_gauss.state_dict(), f)
 
-gen = plot_gm_points(Xtrain, ytrain, centers=means, covs=covs, title="Training Data", save_path=f"{plot_path}/train_data.png")
+gen = plot_gm_points(
+    Xtrain,
+    ytrain,
+    centers=means,
+    point_size=3,
+    covs=covs,
+    title="Training Data",
+    save_path=f"{plot_path}/train_data.png",
+)
 
 plot_traininfo(
     tinfo,
@@ -374,14 +405,46 @@ print("EVALUATING MODEL")
 
 n_samples = 1250
 
-sampler = ReplaySampler(model=model_gauss, img_shape=SZ_GAUS, buffer_size=600, noise_fraction=0.05, device=DEVICE)
+sampler = ReplaySampler(
+    model=model_gauss,
+    img_shape=SZ_GAUS,
+    buffer_size=400,
+    noise_fraction=0.05,
+    device=DEVICE,
+)
 
-samples = sampler.generate(n_samples, steps=1050, step_size=SAMPLE_STEP_SIZE, noise_std=0.005)
+samples = sampler.generate(
+    n_samples, steps=600, step_size=SAMPLER_STEP_SIZE, noise_std=0.005
+)
 samples = samples.squeeze(1)
 
-data = plot_gm_points(samples, torch.ones(n_samples, dtype=torch.long), model=model_gauss, centers=means, covs=covs, mode="raw",  cmap="gray", save_path=f"{plot_path}/generated_samples.png")
-gen = plot_gm_points(Xtrain, ytrain, model=model_gauss, centers=means, covs=covs, mode="raw", cmap="gray", title="Eval on Training Data", save_path=f"{plot_path}/eval_on_train_data.png")
-plot_model_density(model_gauss, mode = "log_density", save_path=f"{plot_path}/model_density.png")
+data = plot_gm_points(
+    samples,
+    torch.ones(n_samples, dtype=torch.long),
+    model=model_gauss,
+    point_size=3,
+    centers=means,
+    covs=covs,
+    mode="raw",
+    cmap="gray",
+    save_path=f"{plot_path}/generated_samples.png",
+)
+gen = plot_gm_points(
+    Xtrain,
+    ytrain,
+    model=model_gauss,
+    point_size=3,
+    centers=means,
+    covs=covs,
+    mode="raw",
+    cmap="gray",
+    title="Eval on Training Data",
+    save_path=f"{plot_path}/eval_on_train_data.png",
+)
+
+plot_model_density(
+    model_gauss, mode="raw", save_path=f"{plot_path}/model_density.png", shared_scale=True, levels=50
+)
 
 
 # Sampling from single heads
@@ -389,13 +452,33 @@ class HeadView(nn.Module):
     def __init__(self, model, i):
         super().__init__()
         self.model, self.i = model, i
+
     def forward(self, x):
-        return self.model(x, head_idx=self.i)   # (h.sum(1) -> [B], h -> [B,1])
-    
+        return self.model(x, head_idx=self.i)  # (h.sum(1) -> [B], h -> [B,1])
+
 
 for i in range(N_HEAD):
+
     head_view = HeadView(model_gauss, i)
-    sampler = ReplaySampler(model=head_view, img_shape=SZ_GAUS, buffer_size=600, noise_fraction=0.05, device=DEVICE)
-    samples = sampler.generate(n_samples, steps=SAMPLE_STEPS, step_size=SAMPLE_STEP_SIZE, noise_std=0.005)
+    sampler = ReplaySampler(
+        model=head_view,
+        img_shape=SZ_GAUS,
+        buffer_size=200,
+        noise_fraction=0.05,
+        device=DEVICE,
+    )
+    samples = sampler.generate(
+        n_samples, steps=400, step_size=SAMPLER_STEP_SIZE, noise_std=0.005
+    )
     samples = samples.squeeze(1)
-    data = plot_gm_points(samples, torch.ones(n_samples, dtype=torch.long), centers=means, covs=covs, mode="raw",  cmap="gray", title=f"Generated Samples from Head {i}", save_path=f"{plot_path}/generated_samples_head_{i}.png")
+    data = plot_gm_points(
+        samples,
+        torch.ones(n_samples, dtype=torch.long),
+        point_size=3,
+        centers=means,
+        covs=covs,
+        mode="raw",
+        cmap="gray",
+        title=f"Generated Samples from Head {i}",
+        save_path=f"{plot_path}/generated_samples_head_{i}.png",
+    )

@@ -182,7 +182,6 @@ class TotalCorrelationEstimator(Regularizer):
         t_marginal = self.critic(x_marginal).reshape(-1).clamp(max=self.max_t)
         return t_joint.mean() - torch.log(torch.exp(t_marginal).mean() + 1e-8)
 
-
     def reg(self, x):
         return self.dv_bound(x)
 

@@ -19,16 +19,22 @@ def train_full_model(
     train_loader,
     n_epochs=5,
     ebm_learning_rate=1e-3,
-    sample_steps=20,
-    sample_step_size=0.1,
-    sample_buf_sz=128,
+
+    sampler_steps=20,
+    sampler_step_size=0.1,
+    sampler_buf_sz=128,
+    sampler_grad_clip=0.3,
+    sampler_noise_std=0.005,
+
     noise_frac=0.05,
-    noise_std=0.005,
+
     energy_reg=1e-1,
-    tc_regulariz=1e-3,
+    tc_regulariz=None,
+
     tc_lr=1e-4,
     tc_hidden_dim=8,
-    tc_n_steps=None,
+    tc_n_steps=5,
+
     device: torch.device = torch.device("cpu"),
     verbose=False,
 ):
@@ -37,42 +43,35 @@ def train_full_model(
 
     optimizer = O.Adam(model.parameters(), lr=ebm_learning_rate, betas=(0.0, 0.999))
 
-    # scheduler = O.lr_scheduler.ChainedScheduler(
-    #     [
-    #         O.lr_scheduler.LinearLR(
-    #             optimizer,
-    #             start_factor=ebm_learning_rate * 1e-3,
-    #             end_factor=ebm_learning_rate,
-    #             total_iters=5,
-    #         ),
-    #         O.lr_scheduler.CosineAnnealingLR(
-    #             optimizer, T_max=n_epochs, eta_min=ebm_learning_rate * 1e-1
-    #         ),
-    #     ]
-    # )
-
-    scheduler = O.lr_scheduler.LinearLR(
-        optimizer,
-        start_factor=1e-3,
-        end_factor=1.0,
-        total_iters=5,
+    warmup = torch.optim.lr_scheduler.LinearLR(
+        optimizer, start_factor=0.1, total_iters=5
     )
+    cosine = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=n_epochs, eta_min=1e-6
+    )
+    scheduler = torch.optim.lr_scheduler.SequentialLR(
+        optimizer, schedulers=[warmup, cosine], milestones=[5]
+    )
+
 
     sampler = ReplaySampler(
         model,
         img_shape=data_shape,
-        buffer_size=sample_buf_sz,
+        buffer_size=sampler_buf_sz,
         noise_fraction=noise_frac,
         device=device,
     )
 
-    total_correlation_estimator = TCEstimator(
-        d=n_heads,
-        hidden_dim=tc_hidden_dim,
-        lr=tc_lr,
-        device=device,
-    )
-    total_correlation_estimator.to(device)
+    total_correlation_estimator = None
+
+    if tc_regulariz is not None:
+        total_correlation_estimator = TCEstimator(
+            d=n_heads,
+            hidden_dim=tc_hidden_dim,
+            lr=tc_lr,
+            device=device,
+        )
+        total_correlation_estimator.to(device)
 
     traininfos = []
 
@@ -82,15 +81,17 @@ def train_full_model(
             sampler,
             train_loader,
             optimizer,
-            sample_steps=sample_steps,
-            sample_step_size=sample_step_size,
-            sample_noise_std=noise_std,
+            sampler_steps=sampler_steps,
+            sampler_step_size=sampler_step_size,
+            sampler_noise_std=sampler_noise_std,
+            sampler_grad_clip=sampler_grad_clip,
             energy_reg=energy_reg,
             tc_regularizations=tc_regulariz,
             head_reg=total_correlation_estimator,
             tc_n_steps=tc_n_steps,
             device=device,
         )
+
         if scheduler is not None:
             scheduler.step()
 

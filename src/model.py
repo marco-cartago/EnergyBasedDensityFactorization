@@ -14,7 +14,7 @@ def make_mlp(input_dim: int, output_dim: int, width: int, depth: int) -> nn.Sequ
     in_features = input_dim
 
     for _ in range(depth):
-        layers.extend([nn.Linear(in_features, width), nn.LayerNorm(width), nn.GELU()])
+        layers.extend([nn.Linear(in_features, width), nn.LayerNorm(width), nn.SiLU()])
         in_features = width
 
     layers.append(nn.Linear(in_features, output_dim))
