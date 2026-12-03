@@ -9,8 +9,6 @@ import numpy as np
 from datetime import datetime
 import matplotlib.pyplot as plt
 
-from icecream import ic
-
 # IMPORT FUNZIONI
 from src.data_import import load_lfw, load_fashion_mnist
 from src.plot import show_grid, plot_traininfo, compare_real_fake, compare_dist_train_test
