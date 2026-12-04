@@ -40,9 +40,9 @@ training:
   energy_reg: 0.1
 
   # Total correlation regularization
-  tc_reg: None
-  tc_lr: 0.0001
-  tc_steps: 5
+  tc_reg: 0.5
+  tc_lr: 0.001
+  tc_steps: 10
   tc_hidden_dim: 128
 
   verbose: true

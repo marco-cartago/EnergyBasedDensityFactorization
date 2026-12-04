@@ -23,7 +23,7 @@ model:
 # TRAINING CONFIGURATION
 # ==========================================
 training:
-  n_epochs: 50
+  n_epochs: 150
 
   # EBM optimizer
   ebm_lr: 0.0001
@@ -40,15 +40,13 @@ training:
   energy_reg: 0.1
 
   # Total correlation regularization
-  tc_reg: None
-  tc_lr: 0.0001
+  tc_reg: 0.5
+  tc_lr: 0.001
   tc_steps: 5
   tc_hidden_dim: 128
 
   verbose: true
   progress: false
-
-
 
 # ==========================================
 # GENERATION CONFIGURATION
