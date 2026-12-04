@@ -8,7 +8,7 @@
 
 cd $SLURM_SUBMIT_DIR
 
-source /share/ai-lab/ltonet/EnergyBasedDensityFactorization/refactor/.ebm_venv/bin/activate
+source /share/ai-lab/ltonet/EnergyBasedDensityFactorization/.venv_ebm2/bin/activate
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 
 python3 /share/ai-lab/ltonet/EnergyBasedDensityFactorization/ablation_lfw.py --config ./configs/configFaces3.yaml
