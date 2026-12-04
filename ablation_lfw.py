@@ -49,6 +49,19 @@ model_path = os.path.join(run_dir, "models")
 os.makedirs(plot_path, exist_ok=True)
 os.makedirs(model_path, exist_ok=True)
 
+# DUMP CONFIGURAZIONE YAML
+config_dump_path = os.path.join(run_dir, "config.yaml")
+
+with open(config_dump_path, 'w') as f:
+    yaml.safe_dump(
+        cfg,
+        f,
+        default_flow_style=False,
+        sort_keys=False,
+        allow_unicode=True
+    )
+
+print(f"[INFO] Configuration saved to {config_dump_path}")
 
 # IMPORTA DATI + PLOT ESEMPI
 train_loader, test_loader, classes = load_lfw(batch_size= cfg["data"]["batchsize"],
