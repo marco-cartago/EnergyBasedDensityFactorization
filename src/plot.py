@@ -37,7 +37,7 @@ def show_single_sample(x: torch.Tensor, title: str = None, cmap: str = "Grays", 
 
 
 
-def compare_real_fake(real: torch.Tensor, fake: torch.Tensor, title: str = None, cmap="Grays", save_path: str = None):
+def compare_real_fake(real: torch.Tensor, fake: torch.Tensor, title: str = None, cmap="gray", save_path: str = None):
     """
     Show a side-by-side comparison of real and fake images.
     Args:
@@ -224,7 +224,271 @@ def visualize_head_gradients(
         axes[i + 1].set_title(f"Head {i}\ndE/dx")
         axes[i + 1].axis("off")
 
-    fig.suptitle("Gradient heatmap for every head", fontsize=12)
+    plt.suptitle("Gradient heatmap for every head", fontsize=12)
+    plt.tight_layout()
+
+
+def plot_traininfo(
+    traininfos,
+    smooth=5,
+    plot_batch=False,
+    figsize=(16, 10),
+    save_path=None,
+    dpi=200,
+    show=False,
+):
+    """Plot epoch metrics; batch metrics are flattened across epochs."""
+    if not traininfos:
+        raise ValueError("traininfos is empty")
+
+    epochs = np.arange(1, len(traininfos) + 1)
+
+    def scalar_values(key):
+        return np.array(
+            [info.get(key, np.nan) for info in traininfos], dtype=float
+        )
+
+    def moving_average(values, window):
+        values = np.asarray(values, dtype=float)
+        if window <= 1 or len(values) < window:
+            return values
+        return np.convolve(values, np.ones(window) / window, mode="valid")
+
+    def plot_curve(ax, key, label, color=None):
+        values = scalar_values(key)
+        ax.plot(epochs, values, label=label, color=color,
+                alpha=0.35 if smooth > 1 else 1.0)
+        if smooth > 1 and len(values) >= smooth:
+            ax.plot(
+                epochs[smooth - 1:], moving_average(values, smooth),
+                color=color, linewidth=2.2, label=f"{label} (MA{smooth})",
+            )
+
+    fig, axes = plt.subplots(2, 2, figsize=figsize)
+    ax1, ax2, ax3, ax4 = axes.flatten()
+
+    plot_curve(ax1, "e_loss", "Total loss")
+    ax1.set(title="Training convergence - Total loss", xlabel="Epoch", ylabel="Loss")
+
+    for key, label in [
+        ("e_cd", "Contrastive Divergence"),
+        ("e_reg", "Energy regularization"),
+        ("e_corr", "TC regularization"),
+    ]:
+        plot_curve(ax2, key, label)
+    ax2.set(title="Loss components", xlabel="Epoch", ylabel="Contribution")
+
+    plot_curve(ax3, "e_e_real", "Real energy")
+    plot_curve(ax3, "e_e_fake", "Fake energy")
+    ax3.set(title="Energy - Real vs Fake", xlabel="Epoch", ylabel="Energy")
+
+    for key, label in [
+        ("e_cd", "CD"), ("e_reg", "Energy reg."),
+        ("e_corr", "TC reg."), ("e_loss", "Total loss"),
+    ]:
+        plot_curve(ax4, key, label)
+    ax4.set(title="Loss contributions", xlabel="Epoch", ylabel="Loss")
+
+    for ax in axes.flatten():
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=8)
     fig.tight_layout()
 
-    return fig
+    fig_batch = None
+    if plot_batch:
+        fig_batch, axes_batch = plt.subplots(2, 2, figsize=figsize)
+        for ax, key, title in zip(
+            axes_batch.flatten(),
+            ["l_loss", "l_cd", "l_reg", "l_corr"],
+            ["Batch loss", "Batch CD", "Batch energy reg.", "Batch TC reg."],
+        ):
+            series = []
+            for info in traininfos:
+                v = info.get(key, [])
+                if isinstance(v, (list, tuple, np.ndarray)):
+                    series.append(np.asarray(v, dtype=float))
+            if series:
+                flat = np.concatenate(series)
+                ax.plot(flat, alpha=0.3, label="batch")
+                if smooth > 1:
+                    ax.plot(
+                        np.arange(smooth - 1, len(flat)),
+                        moving_average(flat, smooth),
+                        linewidth=2, label=f"MA{smooth}",
+                    )
+            ax.set(title=title, xlabel="Batch", ylabel="Loss")
+            ax.grid(True, alpha=0.3)
+            ax.legend(fontsize=8)
+        fig_batch.tight_layout()
+
+    if save_path is not None:
+        os.makedirs(os.path.dirname(save_path) or ".", exist_ok=True)
+        fig.savefig(save_path, dpi=dpi, bbox_inches="tight")
+        if fig_batch is not None:
+            base, ext = os.path.splitext(save_path)
+            fig_batch.savefig(f"{base}_batch{ext or '.png'}", dpi=dpi, bbox_inches="tight")
+
+    if show:
+        plt.show()
+    return fig, fig_batch
+
+
+
+def compare_dist_train_test(
+    trainloader,
+    model,
+    testloader,
+    title="Comparison distribution",
+    save_path=None,
+    device=None,
+    num_batches=None,
+    noise_mean=0.0,
+    noise_std=0.5,
+    bins=100,
+):
+    """
+    Compare the total energy distributions produced by an EBM on:
+
+        - Training images
+        - Test images
+        - Gaussian noise
+
+    Images are assumed to be normalized in [-1, 1].
+
+    Args:
+        trainloader: DataLoader containing training images.
+        model: EBM returning (total_energy, heads_energy).
+        testloader: DataLoader containing test images.
+        title: Plot title.
+        save_path: Directory where the plot will be saved.
+        device: Model device. If None, inferred from model parameters.
+        num_batches: Maximum number of batches to evaluate.
+                     If None, evaluates the entire loaders.
+        noise_mean: Mean of the Gaussian noise.
+        noise_std: Standard deviation of the Gaussian noise.
+        bins: Number of histogram bins.
+
+    Returns:
+        Dictionary containing the energy distributions.
+    """
+
+    # Infer device
+    if device is None:
+        device = next(model.parameters()).device
+
+    model.eval()
+
+    train_energies = []
+    test_energies = []
+    noise_energies = []
+
+    def extract_images(batch):
+        # Supports both Tensor batches and (images, labels) batches
+        if isinstance(batch, (list, tuple)):
+            return batch[0]
+        return batch
+
+    def compute_energies(loader, energy_list):
+
+        with torch.no_grad():
+
+            for i, batch in enumerate(loader):
+
+                if num_batches is not None and i >= num_batches:
+                    break
+
+                x = extract_images(batch).to(device)
+
+                # Energy of real images
+                total_energy, heads_energy = model(x)
+
+                energy_list.append(
+                    total_energy.detach().reshape(-1).cpu()
+                )
+
+                # Generate Gaussian noise with the same shape
+                # as the real images
+                noise = (
+                    torch.randn_like(x) * noise_std + noise_mean
+                )
+
+                # Keep noise in the same range as real images
+                noise = noise.clamp(-1, 1)
+
+                # Energy of Gaussian noise
+                noise_total_energy, noise_heads_energy = model(noise)
+
+                noise_energies.append(
+                    noise_total_energy.detach().reshape(-1).cpu()
+                )
+
+        return torch.cat(energy_list).numpy()
+
+    # Compute energy distributions
+    train_energy = compute_energies(
+        trainloader,
+        train_energies
+    )
+
+    test_energy = compute_energies(
+        testloader,
+        test_energies
+    )
+
+    noise_energy = torch.cat(noise_energies).numpy()
+
+    # Plot distributions
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    ax.hist(
+        train_energy,
+        bins=bins,
+        density=True,
+        alpha=0.5,
+        label="Train",
+        color="royalblue",
+    )
+
+    ax.hist(
+        test_energy,
+        bins=bins,
+        density=True,
+        alpha=0.5,
+        label="Test",
+        color="darkorange",
+    )
+
+    ax.hist(
+        noise_energy,
+        bins=bins,
+        density=True,
+        alpha=0.5,
+        label="Gaussian Noise",
+        color="seagreen",
+    )
+
+    ax.set_xlabel("Total Energy")
+    ax.set_ylabel("Density")
+    ax.set_title(title)
+
+    ax.legend()
+    ax.grid(alpha=0.3)
+
+    plt.tight_layout()
+
+    # Save figure
+    if save_path is not None:
+        os.makedirs(save_path, exist_ok=True)
+
+        plt.savefig(
+            os.path.join(save_path, f"{title}.png"),
+            bbox_inches="tight",
+            dpi=300,
+        )
+
+    return {
+        "train": train_energy,
+        "test": test_energy,
+        "noise": noise_energy,
+    }
+

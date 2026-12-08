@@ -175,6 +175,7 @@ def load_olivetti(batch_size: int = 64, shuffle: bool = True):
 
     return train_loader, test_loader
 
+
 def load_lfw(
     batch_size=64,
     shuffle=True,
@@ -217,7 +218,7 @@ def load_lfw(
     # scikit-learn already returns LFW pixels in [0, 1] (float32).  Dividing
     # again by 255 maps almost every pixel to ~0, so after ``* 2 - 1`` the
     # images are essentially constant -1 and look completely black.
-    X = lfw.images.astype(np.float32)
+    X = X.astype(np.float32)
     if X.max() > 1.0:  # be robust to caches/loaders that return [0, 255]
         X = X / 255.0
     X = torch.tensor(X).unsqueeze(1)
@@ -252,6 +253,7 @@ def load_lfw(
 
     return train_loader, test_loader, class_names
 
+
 def circle_g_peaks(
     n_peaks, points_per_gauss, var, batch_size, test_size=0.2, seed=0, shuffle=True
 ):
@@ -279,8 +281,8 @@ def circle_g_peaks(
         out, labels, test_size=test_size, random_state=seed
     )
 
-    train_ds = TensorDataset(X_train, y_train)
-    test_ds = TensorDataset(X_test, y_test)
+    train_ds = TensorDataset(X_train)
+    test_ds = TensorDataset(X_test)
 
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=shuffle)
     test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False)

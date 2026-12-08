@@ -1,14 +1,63 @@
+
+# ==========================================
+# DATA CONFIGURATION
+# ==========================================
 data:
-  random_state: 42
   batchsize: 64
-  shuffle: True
+  shuffle: true
   image_size: 64
   test_size: 0.2
-  sharpen: False
-  max_samples: 2000
+  random_state: 42
+  sharpen: false
+  max_samples: null
 
-sampling:
 
+# ==========================================
+# MODEL CONFIGURATION
+# ==========================================
 model:
-  n_heads: 3
-  
+  n_heads: 4
+
+
+# ==========================================
+# TRAINING CONFIGURATION
+# ==========================================
+training:
+  n_epochs: 150
+
+  # EBM optimizer
+  ebm_lr: 0.0001
+
+  # Langevin sampler
+  samp_steps: 20
+  step_size: 10.0
+  buffer_size: 128
+  grad_clip: 0.05
+  noise_fraction: 0.05
+  noise_std: 0.005
+
+  # Energy regularization
+  energy_reg: 0.1
+
+  # Total correlation regularization
+  tc_reg: 0.5
+  tc_lr: 0.001
+  tc_steps: 5
+  tc_hidden_dim: 128
+
+  verbose: true
+  progress: false
+
+# ==========================================
+# GENERATION CONFIGURATION
+# ==========================================
+generation:
+  # General generation
+  buffer_size: 128
+  noise_fraction: 0.05
+  n_samples: 50
+
+  n_steps: 400
+  step_size: 10.0
+  noise_std: 0.005
+  grad_clip: 0.03
