@@ -62,7 +62,7 @@ class TCEstimator(Regularizer):
         x = x.reshape(x.shape[0], -1).to(self.device)
         x_prod = self.product_of_marginals(x)
         t_joint = self.Net(x)
-        t_prod = self.Net(x_prod)
+        t_prod = self.Net(x_prod) - 1
         n = t_prod.shape[0]
         log_mean_exp = torch.logsumexp(t_prod, dim=0) - log(n)  # stable
         return t_joint.mean() - log_mean_exp.squeeze()
